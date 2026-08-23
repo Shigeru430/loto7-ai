@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """
-app_loto7_cloud_final.py
+app_loto7_cloud_canonical_v2_5.py
 
-LOTO7 AI v2.5 Cloud対応版
+LOTO7 AI v2.5 Canonical Cloud
 
 目的:
   - loto.db なしで Streamlit Cloud 上で動く
@@ -12,7 +12,7 @@ LOTO7 AI v2.5 Cloud対応版
   - UIは「今日の予想 / 実績 / シミュレーション」の3タブ
 
 起動:
-  streamlit run app_loto7_cloud_final.py
+  streamlit run app_loto7_cloud_canonical_v2_5.py
 
 requirements:
   streamlit
@@ -43,6 +43,9 @@ K = 7
 MAX_NUMBER = 37
 MIN_TICKETS = 2
 MAX_TICKETS = 5
+
+CANONICAL_MODEL = "LOTO7_V2_5_CANONICAL"
+CANONICAL_CONTRACT = "BASE_V25_NO_EXTRA_DIVERSIFICATION"
 
 
 # =========================
@@ -404,8 +407,12 @@ def fetch_next_official() -> tuple[str, str]:
 # Prediction logic v2.5
 # =========================
 
-def row_nums(row: pd.Series) -> tuple[int, ...]:
+def nums(row: pd.Series) -> tuple[int, ...]:
     return tuple(sorted(int(row[f"n{i}"]) for i in range(1, 8)))
+
+# UI compatibility alias. Prediction core uses canonical nums().
+row_nums = nums
+
 
 
 def numbers_text(nums) -> str:
@@ -440,8 +447,10 @@ def count_consecutive(combo: Iterable[int]) -> int:
     return sum(1 for a, b in zip(c, c[1:]) if b - a == 1)
 
 
+
 def all_sets(df: pd.DataFrame) -> list[set[int]]:
-    return [set(row_nums(r)) for _, r in df.iterrows()]
+    return [set(nums(r)) for _, r in df.iterrows()]
+
 
 
 def calc_number_features(df: pd.DataFrame) -> pd.DataFrame:
@@ -464,6 +473,7 @@ def calc_number_features(df: pd.DataFrame) -> pd.DataFrame:
             if n in sets[i]:
                 last_idx = i
                 break
+
         cold_gap = total if last_idx is None else total - 1 - last_idx
 
         c10 = sum(n in s for s in recent_10)
@@ -490,16 +500,19 @@ def calc_number_features(df: pd.DataFrame) -> pd.DataFrame:
             "axis_score": axis_score,
             "support_score": support_score,
         })
+
     return pd.DataFrame(rows)
+
 
 
 def calc_pair_counts(df: pd.DataFrame) -> dict[tuple[int, int], int]:
     counts = {}
     for _, r in df.iterrows():
-        ns = row_nums(r)
+        ns = nums(r)
         for a, b in itertools.combinations(ns, 2):
             counts[(a, b)] = counts.get((a, b), 0) + 1
     return counts
+
 
 
 def calc_transition_counts(df: pd.DataFrame) -> dict[tuple[int, int], int]:
@@ -512,8 +525,16 @@ def calc_transition_counts(df: pd.DataFrame) -> dict[tuple[int, int], int]:
     return counts
 
 
+
 def calc_shape(df: pd.DataFrame) -> dict[str, float]:
-    sums = [sum(row_nums(r)) for _, r in df.iterrows()]
+    sums, odds, lows, consecs = [], [], [], []
+    for _, r in df.iterrows():
+        ns = nums(r)
+        sums.append(sum(ns))
+        odds.append(sum(n % 2 == 1 for n in ns))
+        lows.append(sum(n <= MAX_NUMBER // 2 for n in ns))
+        consecs.append(count_consecutive(ns))
+
     s = pd.Series(sums)
     return {
         "sum_low": float(s.quantile(0.25)),
@@ -522,12 +543,15 @@ def calc_shape(df: pd.DataFrame) -> dict[str, float]:
     }
 
 
+
 def pair_key(a: int, b: int) -> tuple[int, int]:
     return (a, b) if a < b else (b, a)
 
 
+
 def pair_strength(combo: tuple[int, ...], pair_counts: dict[tuple[int, int], int]) -> int:
     return sum(pair_counts.get(pair_key(a, b), 0) for a, b in itertools.combinations(combo, 2))
+
 
 
 def max_pair_count(combo: tuple[int, ...], pair_counts: dict[tuple[int, int], int]) -> int:
@@ -535,8 +559,10 @@ def max_pair_count(combo: tuple[int, ...], pair_counts: dict[tuple[int, int], in
     return max(vals) if vals else 0
 
 
+
 def transition_score(combo: tuple[int, ...], latest_nums: set[int], transition_counts: dict[tuple[int, int], int]) -> int:
     return sum(transition_counts.get((a, b), 0) for a in latest_nums for b in combo)
+
 
 
 def build_roles(feat: pd.DataFrame) -> dict[str, list[int]]:
@@ -548,8 +574,10 @@ def build_roles(feat: pd.DataFrame) -> dict[str, list[int]]:
     }
 
 
+
 def make_candidate_combos(feat: pd.DataFrame, pair_counts: dict[tuple[int, int], int]) -> list[tuple[int, ...]]:
     roles = build_roles(feat)
+
     axis_top = roles["axis"][:9]
     hot_top = roles["hot"][:9]
     balance_top = roles["balance"][:11]
@@ -561,6 +589,7 @@ def make_candidate_combos(feat: pd.DataFrame, pair_counts: dict[tuple[int, int],
     for (a, b), cnt in pair_counts.items():
         if a in important or b in important:
             pair_candidates.append((cnt, a, b))
+
     pair_candidates.sort(key=lambda x: (-x[0], x[1], x[2]))
     strong_pairs = [(a, b) for cnt, a, b in pair_candidates[:20]]
 
@@ -607,6 +636,7 @@ def make_candidate_combos(feat: pd.DataFrame, pair_counts: dict[tuple[int, int],
     return sorted(combos)
 
 
+
 def shape_ok(combo: tuple[int, ...], shape: dict[str, float]) -> bool:
     total = sum(combo)
     odd = sum(n % 2 == 1 for n in combo)
@@ -622,6 +652,7 @@ def shape_ok(combo: tuple[int, ...], shape: dict[str, float]) -> bool:
     if consec >= 5:
         return False
     return True
+
 
 
 def score_combo(combo, feat_map, pair_counts, transition_counts, latest_nums, shape) -> dict:
@@ -669,12 +700,13 @@ def score_combo(combo, feat_map, pair_counts, transition_counts, latest_nums, sh
     }
 
 
-def generate_scored(df: pd.DataFrame):
+
+def generate_scored(df):
     feat = calc_number_features(df)
     pair_counts = calc_pair_counts(df)
     transition_counts = calc_transition_counts(df)
     shape = calc_shape(df)
-    latest_nums = set(row_nums(df.iloc[-1]))
+    latest_nums = set(nums(df.iloc[-1]))
     feat_map = {int(r["number"]): r.to_dict() for _, r in feat.iterrows()}
 
     scored = []
@@ -686,9 +718,10 @@ def generate_scored(df: pd.DataFrame):
     return scored
 
 
+
 def decide_ticket_count(scored):
     if len(scored) < 2:
-        return 0, "候補不足"
+        return 0, "候補不足", {}
 
     top1 = scored[0]
     top2 = scored[1]
@@ -716,7 +749,20 @@ def decide_ticket_count(scored):
         count = 5
         reasons.append("5口目まで厚い")
 
-    return min(count, MAX_TICKETS), " / ".join(reasons)
+    metrics = {
+        "avg_top2_score": avg_top2_score,
+        "avg_top3_score": avg_top3_score,
+        "avg_top5_score": avg_top5_score,
+        "avg_pair_top2": avg_pair_top2,
+        "avg_transition_top2": avg_transition_top2,
+        "top1_score": top1["score"],
+        "top2_score": top2["score"],
+        "top3_score": top3["score"],
+        "top5_score": top5["score"],
+    }
+
+    return min(count, MAX_TICKETS), " / ".join(reasons), metrics
+
 
 
 @st.cache_data(ttl=60 * 30, show_spinner=False)
@@ -725,7 +771,7 @@ def build_prediction(history: pd.DataFrame) -> pd.DataFrame:
         return pd.DataFrame()
 
     scored = generate_scored(history)
-    ticket_count, reason = decide_ticket_count(scored)
+    ticket_count, reason, _metrics = decide_ticket_count(scored)
     selected = scored[:ticket_count]
 
     latest = history.iloc[-1]
@@ -1040,7 +1086,7 @@ def main():
   <div class="kicker">🎯 LOTO7 AI SYSTEM</div>
   <div class="title"><span class="glow">LOTO7 AI</span><br/>v2.5 Cloud</div>
   <div class="subtitle">
-    DBなしで動くクラウド対応版。オンライン取得データから予想を生成し、2〜5点で運用します。
+    DBなしで動くクラウド対応版。検証済み v2.5 Canonical ロジックで2〜5点を生成します。
   </div>
 </div>
         """,
