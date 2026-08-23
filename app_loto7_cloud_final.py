@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-app_loto7_cloud_canonical_v2_5.py
+app_loto7_cloud_canonical_v2_5_fixed.py
 
 LOTO7 AI v2.5 Canonical Cloud
 
@@ -12,7 +12,7 @@ LOTO7 AI v2.5 Canonical Cloud
   - UIは「今日の予想 / 実績 / シミュレーション」の3タブ
 
 起動:
-  streamlit run app_loto7_cloud_canonical_v2_5.py
+  streamlit run app_loto7_cloud_canonical_v2_5_fixed.py
 
 requirements:
   streamlit
@@ -46,6 +46,7 @@ MAX_TICKETS = 5
 
 CANONICAL_MODEL = "LOTO7_V2_5_CANONICAL"
 CANONICAL_CONTRACT = "BASE_V25_NO_EXTRA_DIVERSIFICATION"
+NEXT_ROUND_CONTRACT = "LATEST_DRAW_PLUS_ONE; OFFICIAL_DATE_ONLY"
 
 
 # =========================
@@ -1063,7 +1064,7 @@ def main():
     with st.spinner("楽天×宝くじからロト7履歴を取得中..."):
         history = fetch_loto7_history()
 
-    official_round, official_date = fetch_next_official()
+    _official_round_unused, official_date = fetch_next_official()
     pred = build_prediction(history)
     actual = build_auto_actual(pred, history)
 
@@ -1109,8 +1110,14 @@ def main():
             unsafe_allow_html=True,
         )
     with c3:
-        next_round = official_round if official_round != "-" else (f"第{int(pred.iloc[0]['next_draw_no']):04d}回" if not pred.empty else "-")
-        metric_card("次回対象", next_round, f"抽選日: {official_date}")
+        if not history.empty:
+            next_round = f"第{int(history.iloc[-1]['draw_no']) + 1:04d}回"
+        elif not pred.empty:
+            next_round = f"第{int(pred.iloc[0]['next_draw_no']):04d}回"
+        else:
+            next_round = "-"
+        safe_official_date = official_date if official_date and official_date != "-" else "不明"
+        metric_card("次回対象", next_round, f"抽選日: {safe_official_date}")
     with c4:
         note = "🔥 強い回" if ticket_count >= 5 else ("⚡ やや強い回" if ticket_count >= 3 else "通常回")
         metric_card("購入点数", f"{ticket_count}点" if ticket_count else "-", note if ticket_count else "予想なし")
