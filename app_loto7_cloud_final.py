@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """
-app_loto7_cloud_canonical_v2_5_fixed.py
+app_loto7_cloud_fixed5_canonical.py
 
-LOTO7 AI v2.5 Canonical Cloud
+LOTO7 AI v2.5 Fixed5 Canonical Cloud
 
 目的:
   - loto.db なしで Streamlit Cloud 上で動く
@@ -12,7 +12,7 @@ LOTO7 AI v2.5 Canonical Cloud
   - UIは「今日の予想 / 実績 / シミュレーション」の3タブ
 
 起動:
-  streamlit run app_loto7_cloud_canonical_v2_5_fixed.py
+  streamlit run app_loto7_cloud_fixed5_canonical.py
 
 requirements:
   streamlit
@@ -44,8 +44,8 @@ MAX_NUMBER = 37
 MIN_TICKETS = 2
 MAX_TICKETS = 5
 
-CANONICAL_MODEL = "LOTO7_V2_5_CANONICAL"
-CANONICAL_CONTRACT = "BASE_V25_NO_EXTRA_DIVERSIFICATION"
+CANONICAL_MODEL = "LOTO7_V2_5_FIXED5_CANONICAL"
+CANONICAL_CONTRACT = "FIXED_TOP5_EVERY_DRAW; BASE_V25_RANKING; NO_DIVERSIFICATION"
 NEXT_ROUND_CONTRACT = "LATEST_DRAW_PLUS_ONE; OFFICIAL_DATE_ONLY"
 
 
@@ -772,7 +772,8 @@ def build_prediction(history: pd.DataFrame) -> pd.DataFrame:
         return pd.DataFrame()
 
     scored = generate_scored(history)
-    ticket_count, reason, _metrics = decide_ticket_count(scored)
+    ticket_count = 5
+    reason = "固定5点 / v2.5 Canonical 上位1〜5口"
     selected = scored[:ticket_count]
 
     latest = history.iloc[-1]
@@ -786,7 +787,8 @@ def build_prediction(history: pd.DataFrame) -> pd.DataFrame:
             "ticket_no": i,
             "prediction": numbers_text(combo),
             **item,
-            "buy_ticket_count": ticket_count,
+            "buy_ticket_count": 5,
+            "runtime_contract": CANONICAL_CONTRACT,
             "strength_reason": reason,
             "latest_draw_no": int(latest["draw_no"]),
             "latest_draw_date": latest["draw_date"].date().isoformat(),
@@ -887,12 +889,7 @@ def render_prediction(pred: pd.DataFrame):
     ticket_count = int(first.get("buy_ticket_count", len(pred)))
     reason = str(first.get("strength_reason", ""))
 
-    if ticket_count >= 5:
-        badge = '<span class="status-strong">🔥 強い回</span>'
-    elif ticket_count >= 3:
-        badge = '<span class="status-strong">⚡ やや強い回</span>'
-    else:
-        badge = '<span class="status-normal">通常回</span>'
+    badge = '<span class="status-strong">🎯 固定5点</span>'
 
     st.markdown(
         f"""
@@ -1076,10 +1073,7 @@ def main():
     else:
         latest_round, latest_date, latest_nums = "-", "-", "-"
 
-    if not pred.empty:
-        ticket_count = int(pred.iloc[0].get("buy_ticket_count", len(pred)))
-    else:
-        ticket_count = 0
+    ticket_count = 5 if not pred.empty else 0
 
     st.markdown(
         """
@@ -1087,7 +1081,7 @@ def main():
   <div class="kicker">🎯 LOTO7 AI SYSTEM</div>
   <div class="title"><span class="glow">LOTO7 AI</span><br/>v2.5 Cloud</div>
   <div class="subtitle">
-    DBなしで動くクラウド対応版。検証済み v2.5 Canonical ロジックで2〜5点を生成します。
+    DBなしで動くクラウド対応版。検証済み v2.5 Canonical の上位5口を毎回固定で表示します。
   </div>
 </div>
         """,
@@ -1119,8 +1113,7 @@ def main():
         safe_official_date = official_date if official_date and official_date != "-" else "不明"
         metric_card("次回対象", next_round, f"抽選日: {safe_official_date}")
     with c4:
-        note = "🔥 強い回" if ticket_count >= 5 else ("⚡ やや強い回" if ticket_count >= 3 else "通常回")
-        metric_card("購入点数", f"{ticket_count}点" if ticket_count else "-", note if ticket_count else "予想なし")
+        metric_card("購入点数", "5点" if ticket_count else "-", "固定5点" if ticket_count else "予想なし")
 
     tab_today, tab_actual, tab_sim = st.tabs(["🎯 今日の予想", "🏁 実績", "🧪 シミュレーション"])
 
